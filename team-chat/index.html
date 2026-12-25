@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="robots" content="noindex" />
+<title>팀 채팅</title>
+<link rel="manifest" href="manifest.webmanifest" />
+<link rel="icon" href="icon.svg" />
+<style>
+  :root {
+    --ink: #1b1d24; --ink-soft: #55575f; --paper: #f5f4f0; --raised: #fff;
+    --line: rgba(27, 29, 36, .14); --accent: #b9500f; --on-accent: #fff; --mine: #fbe3d3;
+    --calm: #1f7049; --danger: #b32f2f;
+    color-scheme: light dark;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --ink: #f0eee8; --ink-soft: #b1afa8; --paper: #16161a; --raised: #232228;
+      --line: rgba(240, 238, 232, .16); --accent: #ff9a52; --on-accent: #2a1200; --mine: #4a2d1a;
+      --calm: #5fcb98; --danger: #ff8080;
+    }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body {
+    margin: 0; background: var(--paper); color: var(--ink); line-height: 1.5;
+    font-family: Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+    word-break: keep-all; overflow-wrap: anywhere;
+  }
+  button, input, textarea { font: inherit; color: inherit; }
+  button { min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--raised); cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 700; }
+  button:disabled { opacity: .5; cursor: default; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .error { color: var(--danger); margin: 0; }
+
+  #login { max-width: 360px; margin: 0 auto; padding: 18vh 24px 24px; display: grid; gap: 16px; }
+  #login h1 { margin: 0; font-size: 28px; }
+  #login label { display: grid; gap: 6px; font-weight: 600; }
+  #login input { min-height: 48px; padding: 0 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--raised); font-size: 16px; }
+
+  #app { height: 100dvh; max-width: 820px; margin: 0 auto; display: flex; flex-direction: column; }
+  header { padding: calc(10px + env(safe-area-inset-top)) 16px 0; border-bottom: 1px solid var(--line); }
+  .bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  #agent { font-size: 14px; color: var(--ink-soft); }
+  #agent.on { color: var(--calm); }
+  #logout { border: 0; background: none; padding: 0 4px; font-size: 14px; color: var(--ink-soft); }
+  #rooms { display: flex; gap: 4px; overflow-x: auto; }
+  #rooms button { border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; white-space: nowrap; color: var(--ink-soft); }
+  #rooms button[aria-current="true"] { border-color: var(--accent); color: var(--ink); font-weight: 700; }
+  .count { margin-left: 6px; padding: 1px 7px; border-radius: 9px; background: var(--accent); color: var(--on-accent); font-size: 12px; font-weight: 700; }
+
+  #log { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+  #log > :first-child { margin-top: auto; }
+  .empty { color: var(--ink-soft); text-align: center; margin-bottom: auto; }
+  .day { align-self: center; font-size: 13px; color: var(--ink-soft); }
+  .msg { max-width: 84%; align-self: flex-start; }
+  .msg.mine { align-self: flex-end; }
+  .who { font-size: 13px; color: var(--ink-soft); margin-bottom: 4px; }
+  .mine .who { text-align: right; }
+  .body { padding: 10px 14px; border-radius: 14px; background: var(--raised); border: 1px solid var(--line); white-space: pre-wrap; }
+  .mine .body { background: var(--mine); border-color: transparent; }
+  .task { margin-top: 6px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--raised); display: grid; gap: 10px; }
+  .status { font-weight: 700; font-size: 15px; }
+  .status.done { color: var(--calm); } .status.failed { color: var(--danger); }
+  .task p { margin: 0; font-size: 14px; }
+  .task .file { text-align: left; padding: 8px 12px; width: 100%; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+  form#send { padding: 10px 16px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); display: grid; gap: 8px; }
+  .row { display: flex; gap: 8px; align-items: flex-end; }
+  #text { flex: 1; min-width: 0; min-height: 46px; max-height: 160px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--raised); resize: none; font-size: 16px; line-height: 1.5; }
+  #ask[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); font-weight: 700; }
+  @media (max-width: 480px) { button { padding: 0 12px; } .msg { max-width: 92%; } }
+</style>
+</head>
+<body>
+<form id="login" hidden>
+  <h1>팀 채팅</h1>
+  <label>이메일 <input id="email" type="email" autocomplete="username" required /></label>
+  <label>비밀번호 <input id="password" type="password" autocomplete="current-password" required /></label>
+  <p class="error" id="login-error" role="alert"></p>
+  <button class="primary">로그인</button>
+</form>
+
+<main id="app" hidden>
+  <header>
+    <div class="bar"><span id="agent" role="status"></span><button id="logout" type="button">로그아웃</button></div>
+    <nav id="rooms" aria-label="채팅방"></nav>
+  </header>
+  <section id="log" aria-label="대화" tabindex="0"></section>
+  <form id="send">
+    <p class="error" id="send-error" role="alert" hidden></p>
+    <div class="row">
+      <button type="button" id="ask" aria-pressed="false">@AI</button>
+      <textarea id="text" rows="1" maxlength="8000" aria-label="메시지" placeholder="메시지 입력"></textarea>
+      <button class="primary">보내기</button>
+    </div>
+  </form>
+</main>
+
+<script type="module">
+  import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+  import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from "../config.js";
+
+  const db = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, { auth: { storageKey: "team-chat" } });
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, cls, text) => {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text; // 메시지는 항상 글자로만 넣습니다 (HTML 실행 방지)
+    return n;
+  };
+
+  const STATUS = {
+    queued: "접수됨", working: "AI가 작업 중", review: "확인 후 출력해 주세요", print_requested: "출력 대기 중",
+    printing: "출력 중", done: "완료", failed: "실패", cancelled: "취소됨",
+  };
+  const KIND = { label: "라벨", statement: "명세서", waybill: "택배송장 엑셀", document: "서류" };
+  const PAGE = 100;
+
+  let me, members = new Map(), rooms = [], room = "all", lastSeen = 0, channel;
+  const messages = new Map(), tasks = new Map(), unread = new Map(), pending = new Set();
+
+  const must = ({ data, error }) => { if (error) throw error; return data; };
+  // 실시간 알림과 조회 결과의 도착 순서가 뒤바뀌어도 최신 상태만 남깁니다.
+  function putTask(row) {
+    const old = tasks.get(row.id);
+    if (old && Date.parse(row.updated_at) < Date.parse(old.updated_at)) return;
+    tasks.set(row.id, { files: [], ...old, ...row });
+  }
+  function showError(text) { $("send-error").textContent = text; $("send-error").hidden = !text; }
+
+  // ── 로그인 ──
+  $("login").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const button = e.submitter ?? $("login").querySelector("button");
+    button.disabled = true;
+    $("login-error").textContent = "";
+    const { error } = await db.auth.signInWithPassword({ email: $("email").value.trim(), password: $("password").value });
+    button.disabled = false;
+    if (error) $("login-error").textContent = "로그인하지 못했습니다. 이메일과 비밀번호를 확인해 주세요.";
+    else { $("password").value = ""; start(); }
+  });
+  $("logout").addEventListener("click", async () => { await db.auth.signOut({ scope: "local" }); location.reload(); });
+
+  async function start() {
+    const { data: { session } } = await db.auth.getSession();
+    if (!session) { $("login").hidden = false; $("app").hidden = true; return; }
+    try {
+      const [m, r] = await Promise.all([db.from("chat_members").select("*"), db.from("chat_rooms").select("*").order("sort")]);
+      members = new Map(must(m).map((x) => [x.user_id, x]));
+      rooms = must(r);
+    } catch {
+      $("login").hidden = false;
+      $("login-error").textContent = "서버에 연결하지 못했습니다. 인터넷 연결을 확인하고 새로고침해 주세요.";
+      return;
+    }
+    me = members.get(session.user.id);
+    if (!me) {
+      await db.auth.signOut({ scope: "local" });
+      $("login").hidden = false;
+      $("login-error").textContent = "아직 구성원으로 등록되지 않은 계정입니다. 사장님께 등록을 요청해 주세요.";
+      return;
+    }
+    $("login").hidden = true;
+    $("app").hidden = false;
+    renderRooms();
+    const on = (table, fn) => ["postgres_changes", { event: "*", schema: "public", table }, ({ new: row }) => row?.id && fn(row)];
+    channel = db.channel("team-chat")
+      .on(...on("chat_messages", (row) => {
+        const isNew = !messages.has(row.id);
+        messages.set(row.id, row);
+        if (isNew && row.user_id !== me.user_id && (row.room !== room || document.hidden)) {
+          unread.set(row.room, (unread.get(row.room) ?? 0) + 1);
+          renderRooms();
+        }
+        if (row.room === room) renderLog();
+      }))
+      .on(...on("chat_tasks", (row) => { putTask(row); if (row.room === room) renderLog(); }))
+      .on(...on("chat_agent", (row) => { lastSeen = Date.parse(row.last_seen); renderAgent(); }))
+      .subscribe((state) => { if (state === "SUBSCRIBED") load(); }); // 다시 연결될 때마다 놓친 내용 불러오기
+    load(true);
+  }
+
+  async function load(toBottom) {
+    const here = room;
+    try {
+      const [m, t, a] = await Promise.all([
+        db.from("chat_messages").select("*").eq("room", here).order("id", { ascending: false }).limit(PAGE),
+        db.from("chat_tasks").select("*").eq("room", here).order("id", { ascending: false }).limit(PAGE),
+        db.from("chat_agent").select("*"),
+      ]);
+      for (const row of must(m)) messages.set(row.id, row);
+      for (const row of must(t)) putTask(row);
+      lastSeen = Date.parse(must(a)[0]?.last_seen ?? 0);
+      showError("");
+    } catch { showError("대화를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요."); }
+    renderAgent();
+    if (here === room) renderLog(toBottom);
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden || !me) return;
+    unread.delete(room);
+    renderRooms();
+    load();
+  });
+  setInterval(() => me && renderAgent(), 15_000);
+
+  // ── 화면 ──
+  function renderAgent() {
+    const on = Date.now() - lastSeen < 90_000;
+    $("agent").className = on ? "on" : "";
+    $("agent").textContent = on ? "AI 대기 중" : "AI 꺼짐: PC가 켜지면 처리합니다";
+  }
+  function renderRooms() {
+    $("rooms").replaceChildren(...rooms.map((r) => {
+      const b = el("button", "", r.name);
+      b.type = "button";
+      b.setAttribute("aria-current", String(r.id === room));
+      if (unread.get(r.id)) b.append(el("span", "count", unread.get(r.id)));
+      b.onclick = () => { room = r.id; unread.delete(room); renderRooms(); renderLog(true); load(true); };
+      return b;
+    }));
+    const n = [...unread.values()].reduce((a, b) => a + b, 0);
+    document.title = n ? `(${n}) 팀 채팅` : "팀 채팅";
+  }
+  function renderLog(toBottom) {
+    const log = $("log");
+    const stick = toBottom || log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+    const top = log.scrollTop;
+    const byMessage = new Map([...tasks.values()].map((t) => [t.message_id, t]));
+    const list = [...messages.values()].filter((m) => m.room === room).sort((a, b) => a.id - b.id);
+    const nodes = [];
+    let day;
+    for (const m of list) {
+      const at = new Date(m.created_at);
+      const d = at.toLocaleDateString("ko-KR", { month: "long", day: "numeric", weekday: "long" });
+      if (d !== day) nodes.push(el("div", "day", (day = d)));
+      const box = el("div", m.user_id === me.user_id ? "msg mine" : "msg");
+      const time = at.toLocaleTimeString("ko-KR", { hour: "numeric", minute: "2-digit" });
+      box.append(el("div", "who", `${members.get(m.user_id)?.name ?? "알 수 없음"} · ${time}`), el("div", "body", m.body));
+      const t = byMessage.get(m.id);
+      if (t) box.append(taskCard(t));
+      nodes.push(box);
+    }
+    if (!nodes.length) nodes.push(el("p", "empty", "아직 대화가 없습니다. @AI 버튼을 누르고 필요한 문서를 적어 보세요."));
+    log.replaceChildren(...nodes);
+    log.scrollTop = stick ? log.scrollHeight : top;
+  }
+  function taskCard(t) {
+    const card = el("div", "task");
+    card.append(el("div", `status ${t.status}`, STATUS[t.status]));
+    if (t.note) card.append(el("p", "", t.note));
+    for (const f of t.files) {
+      const b = el("button", "file", `${KIND[f.kind] ?? "파일"}: ${f.name}`);
+      b.type = "button";
+      b.onclick = () => openFile(f);
+      card.append(b);
+    }
+    if (t.requester !== me.user_id && me.role !== "owner") return card;
+    const actions = el("div", "actions");
+    const add = (label, action, cls) => {
+      const b = el("button", cls, label);
+      b.type = "button";
+      b.disabled = pending.has(t.id);
+      b.onclick = () => act(t, action);
+      actions.append(b);
+    };
+    const printable = t.files.some((f) => f.printable);
+    if (t.status === "review") add("출력", "print", "primary");
+    if (t.status === "done" && printable) add("다시 출력", "print");
+    if (t.status === "failed") add("다시 시도", "retry", "primary");
+    if (["queued", "review", "print_requested"].includes(t.status)) add("취소", "cancel");
+    if (actions.children.length) card.append(actions);
+    return card;
+  }
+  async function openFile(f) {
+    // 아이폰에서 새 창이 막히지 않도록 먼저 창을 엽니다.
+    const tab = window.open("", "_blank");
+    const { data, error } = await db.storage.from("chat-files")
+      .createSignedUrl(f.path, 300, f.printable ? undefined : { download: f.name });
+    if (error) { tab?.close(); return showError("파일을 열지 못했습니다. 다시 시도해 주세요."); }
+    if (tab) { tab.opener = null; tab.location.href = data.signedUrl; } else location.href = data.signedUrl;
+  }
+  async function act(t, action) {
+    if (action === "print" && t.status === "done" && !confirm("이미 출력한 문서입니다. 한 번 더 출력할까요?")) return;
+    pending.add(t.id);
+    renderLog();
+    const { error } = await db.rpc("chat_task_action", { p_id: t.id, p_action: action });
+    pending.delete(t.id);
+    renderLog();
+    await load();
+    if (error) showError(error.code === "P0001" ? error.message : "처리하지 못했습니다. 다시 시도해 주세요.");
+  }
+
+  // ── 보내기 ──
+  const text = $("text");
+  const hasAI = () => /(^|\s)@ai(?![a-z0-9.])/i.test(text.value);
+  function sync() {
+    text.style.height = "auto";
+    text.style.height = `${text.scrollHeight + 2}px`;
+    $("ask").setAttribute("aria-pressed", String(hasAI()));
+  }
+  text.addEventListener("input", sync);
+  $("ask").addEventListener("click", () => {
+    text.value = hasAI() ? text.value.replace(/(^|\s)@ai(?![a-z0-9.])\s*/i, "$1") : `@AI ${text.value}`;
+    sync();
+    text.focus();
+  });
+  text.addEventListener("keydown", (e) => {
+    // PC: Enter 보내기, Shift+Enter 줄바꿈. 한글 조합 중 Enter는 무시. 휴대폰은 보내기 버튼 사용
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing && matchMedia("(pointer: fine)").matches) {
+      e.preventDefault();
+      $("send").requestSubmit();
+    }
+  });
+  let sending = false;
+  $("send").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const body = text.value.trim();
+    if (!body || sending) return;
+    sending = true;
+    text.value = "";
+    sync();
+    const { error } = await db.from("chat_messages").insert({ room, body });
+    sending = false;
+    if (error) {
+      text.value = text.value ? `${body}\n${text.value}` : body; // 못 보낸 글은 되돌려 놓기
+      sync();
+      return showError("보내지 못했습니다. 인터넷 연결을 확인하고 다시 보내 주세요.");
+    }
+    load(true);
+  });
+
+  start();
+</script>
+</body>
+</html>
